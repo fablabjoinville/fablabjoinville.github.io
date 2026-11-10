@@ -2,6 +2,11 @@
  * Path helpers with no dependencies — safe to import from client islands.
  */
 
+/** `true` when `href` points outside this site (absolute URL). */
+export function isExternalHref(href: string): boolean {
+  return /^https?:\/\//.test(href);
+}
+
 /** `true` when `href` is the current page (or a section of it). Trailing slashes are ignored. */
 export function isActivePath(currentPath: string, href: string): boolean {
   const normalize = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);

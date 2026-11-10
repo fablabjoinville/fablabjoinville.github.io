@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { site } from '@/data/site';
-import { navLinkProps } from '@/data/paths';
+import { isExternalHref, navLinkProps } from '@/data/paths';
 import { brandMark } from '@/data/brand';
 
 const logo = brandMark('marca-azul.svg');
@@ -45,7 +45,15 @@ export function SiteHeader({ currentPath, search, menu }: SiteHeaderProps) {
               .filter((item) => item.href !== CTA_HREF)
               .map((item) => (
                 <li key={item.href}>
-                  <a {...navLinkProps(currentPath, item.href, 'flj-header__link')} href={item.href}>
+                  <a
+                    {...navLinkProps(currentPath, item.href, 'flj-header__link')}
+                    href={item.href}
+                    {...(isExternalHref(item.href) && {
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      'data-track': 'header-fora-da-grade',
+                    })}
+                  >
                     {item.label}
                   </a>
                 </li>

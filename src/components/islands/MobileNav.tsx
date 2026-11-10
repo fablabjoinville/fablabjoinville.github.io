@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Icon } from '@/components/ui';
-import { navLinkProps } from '@/data/paths';
+import { isExternalHref, navLinkProps } from '@/data/paths';
 import { withIslandBoundary } from './IslandBoundary';
 
 export type MobileNavProps = {
@@ -95,6 +95,11 @@ function MobileNavImpl({ items, currentPath, cta }: MobileNavProps) {
                   {...navLinkProps(currentPath, item.href, 'flj-mnav__link')}
                   href={item.href}
                   onClick={() => close(false)}
+                  {...(isExternalHref(item.href) && {
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    'data-track': 'mobile-nav-fora-da-grade',
+                  })}
                 >
                   {item.label}
                 </a>

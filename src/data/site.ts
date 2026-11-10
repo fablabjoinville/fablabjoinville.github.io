@@ -57,7 +57,8 @@ export const siteSchema = z.object({
     )
     .min(1),
   beholdFeedId: z.string().min(1),
-  nav: z.array(z.object({ label: z.string(), href: sitePath })).min(1),
+  /** `href` is an internal path or, for partner sites, an absolute https URL. */
+  nav: z.array(z.object({ label: z.string(), href: sitePath.or(httpsUrl) })).min(1),
 });
 
 export type Site = z.infer<typeof siteSchema>;
@@ -133,6 +134,7 @@ const data = {
     { label: 'Faça parte', href: '/faca-parte' },
     { label: 'Infraestrutura', href: '/estrutura' },
     { label: 'Portfolio', href: '/portfolio' },
+    { label: 'Fora da Grade', href: 'https://foradagrade.com.br/' },
     { label: 'FAQ', href: '/faq' },
   ],
 } as const satisfies z.input<typeof siteSchema>;
