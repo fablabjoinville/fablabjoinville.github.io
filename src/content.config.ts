@@ -57,6 +57,8 @@ const pages = defineCollection({
         lead: z.string().optional(),
         headerImage: image().optional(),
         headerImageAlt: z.string().optional(),
+        /** YouTube URL of the page's video (guilda-dietmar-lilie: "Veja o vídeo"). */
+        videoUrl: z.url().optional(),
       })
       .superRefine(altRequired('headerImage', 'headerImageAlt')),
 });
@@ -188,6 +190,25 @@ const lerobotVideos = defineCollection({
     }),
 });
 
+/** A point in Blender coordinates (x, y, z-up, metres). */
+const point = z.tuple([z.number(), z.number(), z.number()]);
+
+/** Camera stops of the 3D tour at /guilda-dietmar-lilie. */
+const guildaSpots = defineCollection({
+  loader: file('src/content/guilda-spots.yaml'),
+  schema: z.object({
+    id: z.string(),
+    kind: z.enum(['view', 'machine']),
+    label: z.string().min(1),
+    cam: point,
+    target: point,
+    info: z.string().optional(),
+    /** Hide the ceiling at this stop (bird's-eye view). */
+    overview: z.boolean().default(false),
+    order: z.number(),
+  }),
+});
+
 const instagram = defineCollection({ loader: beholdLoader });
 
 export const collections = {
@@ -201,5 +222,6 @@ export const collections = {
   charter,
   projects,
   lerobotVideos,
+  guildaSpots,
   instagram,
 };

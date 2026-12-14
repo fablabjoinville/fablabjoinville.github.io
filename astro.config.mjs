@@ -20,7 +20,7 @@ export default defineConfig({
     react(),
     // Internal pages (noindex) stay out of the sitemap.
     sitemap({
-      filter: (page) => !['/design-system', '/sentry-test', '/lab/'].some((path) => new URL(page).pathname.startsWith(path)),
+      filter: (page) => !['/design-system', '/sentry-test', '/lab/', '/guilda-dietmar-lilie'].some((path) => new URL(page).pathname.startsWith(path)),
     }),
     // No third-party scripts today; kept for future analytics (GA4/GTM).
     partytown({ config: { forward: ['dataLayer.push', 'gtag'] } }),

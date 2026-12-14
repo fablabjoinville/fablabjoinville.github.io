@@ -1,0 +1,86 @@
+---
+/**
+ * /guilda-dietmar-lilie — entry page of the Guilda de Engenharia Dietmar Lilie
+ * (Ágora.UNI, Ágora Tech Park): title, a short description and two buttons,
+ * centred on the screen: the video (YouTube) and the walkable 3D simulation at
+ * /guilda-dietmar-lilie/ambiente-virtual.
+ *
+ * Shared by link only: noindex, out of the sitemap and of the menu.
+ *
+ * Content: src/content/pages/guilda-dietmar-lilie.md (title, eyebrow, lead,
+ * meta description and `videoUrl`; while `videoUrl` is unset the video button
+ * renders disabled). The text follows the video script (ROTEIRO.md of the video
+ * project): no costs, UDESC as "universidade âncora do Ágora.UNI", 3D = simulation.
+ */
+import BaseLayout from '@/components/layout/BaseLayout.astro';
+import { Button } from '@/components/ui';
+import { linkAttrs } from '@/components/sections/utils';
+import { loadPage } from '@/lib/page';
+
+const { data } = await loadPage('guilda-dietmar-lilie', { headerImage: false });
+const { title, description, eyebrow, lead, videoUrl } = data;
+---
+
+<BaseLayout title={title} description={description} noindex>
+  <section class="guilda-start" aria-labelledby="guilda-start-titulo">
+    <div class="guilda-start__inner">
+      {eyebrow && <p class="flj-eyebrow">{eyebrow}</p>}
+      <h1 id="guilda-start-titulo" class="guilda-start__title">{title}</h1>
+      {lead && <p class="guilda-start__lead">{lead}</p>}
+      <div class="guilda-start__actions">
+        {
+          videoUrl ? (
+            <Button variant="accent" size="lg" icon="play" {...linkAttrs(videoUrl)} data-track="guilda-video">
+              Veja o vídeo
+            </Button>
+          ) : (
+            <Button variant="accent" size="lg" icon="play" disabled>
+              Veja o vídeo
+            </Button>
+          )
+        }
+        <Button variant="primary" size="lg" icon="box" href="/guilda-dietmar-lilie/ambiente-virtual" data-track="guilda-ambiente-virtual">
+          Navegue pelo ambiente virtual
+        </Button>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .guilda-start {
+    display: grid;
+    place-items: center;
+    min-height: calc(100svh - var(--header-h));
+    padding: var(--space-7) var(--gutter);
+    background: var(--surface-paper);
+  }
+
+  .guilda-start__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 48rem;
+    text-align: center;
+  }
+
+  .guilda-start__title {
+    margin-top: var(--space-3);
+    font-size: clamp(var(--fs-32), 5vw, var(--fs-56));
+  }
+
+  .guilda-start__lead {
+    max-width: 60ch;
+    margin-top: var(--space-5);
+    color: var(--text-muted);
+    font: var(--type-body-lg);
+  }
+
+  .guilda-start__actions {
+    margin-top: var(--space-7);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-5);
+  }
+</style>

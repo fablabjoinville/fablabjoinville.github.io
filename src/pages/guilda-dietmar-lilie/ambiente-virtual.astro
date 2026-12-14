@@ -1,0 +1,590 @@
+---
+/**
+ * /guilda-dietmar-lilie/ambiente-virtual — walkable 3D simulation of the Guilda de Engenharia
+ * Dietmar Lilie (Ágora.UNI, Ágora Tech Park): the room today (empty) and the
+ * proposed layout with the UDESC machines.
+ *
+ * Linked from /guilda-dietmar-lilie ("Navegue pelo ambiente virtual"). Shared by
+ * link only: noindex, out of the sitemap and of the menu.
+ *
+ * Ported from the standalone three.js viewer in the "vídeo fundação Ágora /
+ * Fab Lab UDESC" project (3d/web/index.html). Changes: three.js comes from npm
+ * (no CDN import map), the UI uses the design-system tokens and buttons, the
+ * arrow keys move the camera from anywhere on the page while the scene is on
+ * screen (they move focus to the scene, except while typing in a field or with
+ * a dialog open), camera moves are instant under
+ * prefers-reduced-motion, rendering pauses while the canvas is off-screen, and
+ * the control panel can be hidden ("Ocultar menu") to see the scene unobstructed.
+ *
+ * Model: public/guilda-dietmar-lilie/guilda.glb (exported from Blender; nodes
+ * with the custom property `futuro` belong to the "Proposta" scenario, nodes
+ * with `teto` are the ceiling, hidden in the bird's-eye view).
+ * Camera stops and machine notes: src/content/guilda-spots.yaml.
+ * Page title, description and subtitle: src/content/pages/guilda-dietmar-lilie.md.
+ */
+import BaseLayout from '@/components/layout/BaseLayout.astro';
+import { Badge, Icon } from '@/components/ui';
+import { getSorted } from '@/lib/content-guard';
+import { loadPage } from '@/lib/page';
+
+const [{ data }, entries] = await Promise.all([
+  loadPage('guilda-dietmar-lilie', { headerImage: false }),
+  getSorted('guildaSpots'),
+]);
+const { title, description, eyebrow } = data;
+const spots = entries.map((e) => e.data);
+const views = spots.filter((s) => s.kind === 'view');
+const machines = spots.filter((s) => s.kind === 'machine');
+
+const MODEL_URL = '/guilda-dietmar-lilie/guilda.glb';
+const btn = 'flj-btn flj-btn--sm';
+---
+
+<BaseLayout title={`${title} · Ambiente virtual`} description={description} noindex>
+  <section
+    class="guilda"
+    aria-labelledby="guilda-titulo"
+    data-guilda
+    data-model={MODEL_URL}
+    data-spots={JSON.stringify(spots)}
+  >
+    <div class="guilda__stage">
+      <canvas
+        class="guilda__canvas"
+        tabindex="0"
+        aria-label="Simulação 3D da Guilda. Use as setas para andar e arraste para olhar."
+        aria-describedby="guilda-ajuda"></canvas>
+      <p class="guilda__status" role="status" data-status>Carregando a Guilda…</p>
+      <Badge tone="accent" className="guilda__badge">Simulação</Badge>
+      <div class="guilda__info" aria-live="polite" data-info hidden>
+        <strong class="guilda__info-title" data-info-title></strong>
+        <p class="guilda__info-text" data-info-text></p>
+      </div>
+    </div>
+
+    <div class="guilda__panel" data-panel>
+      <button
+        type="button"
+        class="flj-btn flj-btn--sm flj-btn--ghost guilda__toggle"
+        aria-expanded="true"
+        aria-controls="guilda-menu"
+        data-menu-toggle
+        data-track="guilda-menu-toggle"
+      >
+        <span class="guilda__toggle-hide"><Icon name="x" size={16} />Ocultar menu</span>
+        <span class="guilda__toggle-show"><Icon name="menu" size={16} />Mostrar menu</span>
+      </button>
+
+      <div class="guilda__menu" id="guilda-menu">
+        <h1 id="guilda-titulo" class="guilda__title">{title}</h1>
+        {eyebrow && <p class="guilda__subtitle">{eyebrow}</p>}
+
+        <h2 class="guilda__label" id="guilda-cenario">// Cenário</h2>
+        <div class="guilda__row" role="group" aria-labelledby="guilda-cenario">
+          <button type="button" class={`${btn} flj-btn--secondary`} data-scenario="hoje" aria-pressed="false" data-track="guilda-cenario-hoje">
+            Hoje (vazia)
+          </button>
+          <button type="button" class={`${btn} flj-btn--primary`} data-scenario="proposta" aria-pressed="true" data-track="guilda-cenario-proposta">
+            Proposta
+          </button>
+        </div>
+
+        <h2 class="guilda__label" id="guilda-vistas">// Ir para</h2>
+        <div class="guilda__row" role="group" aria-labelledby="guilda-vistas">
+          {
+            views.map((v) => (
+              <button type="button" class={`${btn} flj-btn--secondary`} data-spot={v.id} data-track={`guilda-vista-${v.id}`}>
+                {v.label}
+              </button>
+            ))
+          }
+        </div>
+
+        <h2 class="guilda__label" id="guilda-maquinas">// Máquinas da UDESC</h2>
+        <div class="guilda__row" role="group" aria-labelledby="guilda-maquinas">
+          {
+            machines.map((m) => (
+              <button type="button" class={`${btn} flj-btn--secondary`} data-spot={m.id} data-track={`guilda-maquina-${m.id}`}>
+                {m.label}
+              </button>
+            ))
+          }
+        </div>
+
+        <p class="guilda__help" id="guilda-ajuda">
+          <span class="guilda__help-keys">Setas para andar · Shift para correr · arraste o mouse para olhar</span>
+          <span class="guilda__help-touch">Arraste para olhar · use os botões para ir a cada ponto</span>
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import * as Sentry from '@sentry/astro';
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+  type Point = [number, number, number];
+  interface Spot {
+    id: string;
+    kind: 'view' | 'machine';
+    label: string;
+    cam: Point;
+    target: Point;
+    info?: string;
+    overview: boolean;
+  }
+
+  // Render colours of the scene (sky, fog, lights): part of the 3D model's look, not UI colours.
+  const SKY = 0x9fb6d4;
+  const HEMI_SKY = 0xdfeaff;
+  const HEMI_GROUND = 0x5a5048;
+  const SUN = 0xfff1df;
+  const LAMP = 0xfff0dd;
+  /** Ceiling lamps, Blender (x, y) at 3.1 m. */
+  const LAMPS: [number, number][] = [[4.5, 4], [12, 4], [19.5, 4], [4.5, 10], [12, 10], [19.5, 10]];
+  const MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  const LOOK_SPEED = 0.0035;
+  const WALK = 2.4; // m/s
+  const RUN = 5;
+  const FLY_SECONDS = 1.4;
+
+  // Blender (x, y, z-up) -> three (x, z, -y)
+  const B = ([x, y, z]: Point) => new THREE.Vector3(x, z, -y);
+
+  const root = document.querySelector<HTMLElement>('[data-guilda]');
+  if (root) init(root);
+
+  function init(root: HTMLElement) {
+    const canvas = root.querySelector<HTMLCanvasElement>('.guilda__canvas')!;
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const info = root.querySelector<HTMLElement>('[data-info]')!;
+    const spots = new Map((JSON.parse(root.dataset.spots ?? '[]') as Spot[]).map((s) => [s.id, s]));
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    } catch {
+      status.textContent = 'Seu navegador não conseguiu abrir a simulação 3D (WebGL indisponível).';
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(SKY);
+    scene.fog = new THREE.Fog(SKY, 60, 160);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
+
+    scene.add(new THREE.HemisphereLight(HEMI_SKY, HEMI_GROUND, 1.6));
+    const sun = new THREE.DirectionalLight(SUN, 1.6);
+    sun.position.copy(B([30, 40, 30]));
+    scene.add(sun);
+    for (const [x, y] of LAMPS) {
+      const lamp = new THREE.PointLight(LAMP, 18, 14, 1.6);
+      lamp.position.copy(B([x, y, 3.1]));
+      scene.add(lamp);
+    }
+
+    // Metals (bronze bust, brass, gilded plaques, steel) reflect the environment: without an
+    // environment map three.js PBR paints them almost black. Only metallic materials get it,
+    // so the lighting of the rest of the scene does not change.
+    const envMetal = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // ---- Size: follow the canvas box (the stage is sized by CSS).
+    const resize = () => {
+      const { clientWidth: w, clientHeight: h } = canvas;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+
+    // ---- First-person camera: dragging turns the view (yaw and pitch); the arrow keys walk
+    // on the horizontal plane (up/down forward and back, left/right sideways); Shift runs.
+    camera.rotation.order = 'YXZ';
+    let yaw = 0;
+    let pitch = 0;
+    const syncAngles = () => {
+      yaw = camera.rotation.y;
+      pitch = camera.rotation.x;
+    };
+
+    let fly: { t: number; c0: THREE.Vector3; q0: THREE.Quaternion; c1: THREE.Vector3; q1: THREE.Quaternion } | null = null;
+    let drag: { x: number; y: number } | null = null;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.focus({ preventScroll: true });
+      drag = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('is-dragging');
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag || fly) return;
+      yaw -= (e.clientX - drag.x) * LOOK_SPEED;
+      pitch = Math.max(-1.45, Math.min(1.45, pitch - (e.clientY - drag.y) * LOOK_SPEED));
+      drag = { x: e.clientX, y: e.clientY };
+      camera.rotation.set(pitch, yaw, 0);
+    });
+    const endDrag = () => {
+      drag = null;
+      canvas.classList.remove('is-dragging');
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // Arrow keys walk whenever the scene is on screen, wherever the focus is: they move the
+    // focus to the scene first. Left alone while typing (search field) or in a dialog, and
+    // with Ctrl/Alt/Cmd (browser and OS shortcuts).
+    const keys = new Set<string>();
+    let sceneOnScreen = false;
+    const isTypingOrInDialog = (el: Element | null) =>
+      el instanceof HTMLElement &&
+      (el.isContentEditable || el.matches('input, textarea, select') || el.closest('dialog, [role="dialog"]') !== null);
+    window.addEventListener('keydown', (e) => {
+      if (!MOVE_KEYS.has(e.code)) {
+        if (e.key === 'Shift') keys.add(e.code);
+        return;
+      }
+      if (e.altKey || e.ctrlKey || e.metaKey || !sceneOnScreen) return;
+      if (isTypingOrInDialog(document.activeElement)) return;
+      if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+      keys.add(e.code);
+      e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('blur', () => keys.clear());
+
+    // ---- Model
+    const future: THREE.Object3D[] = [];
+    const ceiling: THREE.Object3D[] = [];
+    const setCeiling = (visible: boolean) => ceiling.forEach((o) => (o.visible = visible));
+
+    function go(spot: Spot, instant = false) {
+      setCeiling(!spot.overview);
+      // Final orientation: look from the stop towards its target (a camera looks down -Z).
+      const look = new THREE.PerspectiveCamera();
+      look.position.copy(B(spot.cam));
+      look.lookAt(B(spot.target));
+      if (instant || reduceMotion.matches) {
+        fly = null;
+        camera.position.copy(look.position);
+        camera.quaternion.copy(look.quaternion);
+        syncAngles();
+        return;
+      }
+      fly = {
+        t: 0,
+        c0: camera.position.clone(),
+        q0: camera.quaternion.clone(),
+        c1: look.position.clone(),
+        q1: look.quaternion.clone(),
+      };
+    }
+
+    // ---- UI
+    const panel = root.querySelector<HTMLElement>('[data-panel]')!;
+    const menu = root.querySelector<HTMLElement>('#guilda-menu')!;
+    const menuToggle = root.querySelector<HTMLButtonElement>('[data-menu-toggle]')!;
+    menuToggle.addEventListener('click', () => {
+      const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+      menuToggle.setAttribute('aria-expanded', String(open));
+      menu.hidden = !open;
+      panel.classList.toggle('is-collapsed', !open);
+    });
+
+    let scenarioIsProposal = true;
+    const scenarioButtons = root.querySelectorAll<HTMLButtonElement>('[data-scenario]');
+    function setScenario(proposal: boolean) {
+      scenarioIsProposal = proposal;
+      future.forEach((o) => (o.visible = proposal));
+      for (const b of scenarioButtons) {
+        const on = (b.dataset.scenario === 'proposta') === proposal;
+        b.setAttribute('aria-pressed', String(on));
+        b.classList.toggle('flj-btn--primary', on);
+        b.classList.toggle('flj-btn--secondary', !on);
+      }
+    }
+    for (const b of scenarioButtons) b.addEventListener('click', () => setScenario(b.dataset.scenario === 'proposta'));
+
+    const infoTitle = info.querySelector<HTMLElement>('[data-info-title]')!;
+    const infoText = info.querySelector<HTMLElement>('[data-info-text]')!;
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-spot]')) {
+      b.addEventListener('click', () => {
+        const spot = spots.get(b.dataset.spot ?? '');
+        if (!spot) return;
+        if (spot.kind === 'machine') setScenario(true);
+        go(spot);
+        info.hidden = !spot.info;
+        infoTitle.textContent = spot.label;
+        infoText.textContent = spot.info ?? '';
+      });
+    }
+
+    const start = spots.get('entrada') ?? [...spots.values()][0];
+    if (start) go(start, true);
+
+    new GLTFLoader().load(
+      root.dataset.model!,
+      (gltf) => {
+        gltf.scene.traverse((o) => {
+          if (o.userData?.futuro) future.push(o);
+          if (o.userData?.teto) ceiling.push(o);
+          if (!(o instanceof THREE.Mesh)) return;
+          o.castShadow = o.receiveShadow = false;
+          for (const m of ([] as THREE.Material[]).concat(o.material)) {
+            if (m instanceof THREE.MeshStandardMaterial && m.metalness > 0.3 && !m.envMap) {
+              m.envMap = envMetal;
+              // Bust bronze (Meshy): weaker reflection pulls it towards the brown of the photo
+              // (full strength turns it golden).
+              m.envMapIntensity = /^Busto_(Bronze|Meshy)/.test(m.name) ? 0.3 : 1.0;
+              m.needsUpdate = true;
+            }
+          }
+        });
+        scene.add(gltf.scene);
+        setScenario(scenarioIsProposal);
+        if (start) setCeiling(!start.overview);
+        status.hidden = true;
+      },
+      (e) => {
+        if (e.total > 0) status.textContent = `Carregando a Guilda… ${Math.round((e.loaded / e.total) * 100)}%`;
+      },
+      (err) => {
+        status.textContent = 'Não foi possível carregar o modelo 3D. Recarregue a página para tentar de novo.';
+        Sentry.captureException(err);
+      },
+    );
+
+    // ---- Render loop (paused while the canvas is off-screen)
+    const clock = new THREE.Clock();
+    const forward = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    function frame() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (fly) {
+        fly.t = Math.min(1, fly.t + dt / FLY_SECONDS);
+        const t = fly.t;
+        const k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        camera.position.lerpVectors(fly.c0, fly.c1, k);
+        camera.quaternion.slerpQuaternions(fly.q0, fly.q1, k);
+        if (fly.t >= 1) {
+          fly = null;
+          syncAngles();
+        }
+      } else if (keys.size) {
+        const step = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK) * dt;
+        forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+        side.set(Math.cos(yaw), 0, -Math.sin(yaw));
+        if (keys.has('ArrowUp')) camera.position.addScaledVector(forward, step);
+        if (keys.has('ArrowDown')) camera.position.addScaledVector(forward, -step);
+        if (keys.has('ArrowRight')) camera.position.addScaledVector(side, step);
+        if (keys.has('ArrowLeft')) camera.position.addScaledVector(side, -step);
+      }
+      renderer.render(scene, camera);
+    }
+    new IntersectionObserver(([entry]) => {
+      sceneOnScreen = entry?.isIntersecting ?? false;
+      if (sceneOnScreen) {
+        clock.getDelta();
+        renderer.setAnimationLoop(frame);
+      } else {
+        renderer.setAnimationLoop(null);
+      }
+    }).observe(canvas);
+  }
+</script>
+
+<style>
+  .guilda {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-paper);
+    border-bottom: var(--border-w) solid var(--border-default);
+  }
+
+  .guilda__stage {
+    position: relative;
+    height: 65svh;
+    min-height: 20rem;
+    background: var(--flj-navy-100);
+  }
+
+  .guilda__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  .guilda__canvas.is-dragging {
+    cursor: grabbing;
+  }
+  .guilda__canvas:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--space-1));
+  }
+
+  .guilda__status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: var(--space-5);
+    background: var(--surface-paper);
+    color: var(--text-body);
+    font: var(--type-code);
+    text-align: center;
+  }
+  .guilda__status[hidden] {
+    display: none;
+  }
+
+  .guilda__stage :global(.guilda__badge) {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+  }
+
+  /* Top-right, under the badge: the bottom-right corner belongs to the fixed feedback button. */
+  .guilda__info {
+    position: absolute;
+    top: calc(var(--space-4) + var(--space-5) + var(--space-3));
+    right: var(--space-4);
+    left: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-card);
+    border: var(--border-w) solid var(--border-default);
+    border-left: calc(var(--border-w) * 3) solid var(--brand-accent);
+    border-radius: var(--radius-1);
+    box-shadow: var(--shadow-offset-sm);
+  }
+  .guilda__info[hidden] {
+    display: none;
+  }
+  .guilda__info-title {
+    display: block;
+    margin-bottom: var(--space-1);
+    font: var(--type-label);
+    letter-spacing: var(--ls-label);
+    text-transform: uppercase;
+  }
+  .guilda__info-text {
+    margin: 0;
+    font: var(--type-small);
+  }
+
+  .guilda__panel {
+    padding: var(--space-5) var(--gutter) var(--space-6);
+  }
+
+  .guilda__toggle {
+    float: right;
+    gap: var(--space-1);
+    margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) 0 var(--space-2);
+  }
+  .guilda__toggle > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .guilda__toggle[aria-expanded='true'] .guilda__toggle-show,
+  .guilda__toggle[aria-expanded='false'] .guilda__toggle-hide {
+    display: none;
+  }
+
+  .guilda__panel.is-collapsed .guilda__toggle {
+    float: none;
+    margin: 0;
+  }
+
+  .guilda__title {
+    margin: 0;
+    font: var(--fw-bold) var(--fs-20) / var(--lh-snug) var(--font-display);
+    letter-spacing: var(--ls-display);
+    text-transform: uppercase;
+  }
+  .guilda__subtitle {
+    margin: var(--space-1) 0 0;
+    color: var(--text-muted);
+    font: var(--type-small);
+  }
+
+  .guilda__label {
+    margin: var(--space-5) 0 var(--space-2);
+    color: var(--text-accent);
+    font: var(--type-label);
+    letter-spacing: var(--ls-label);
+    text-transform: uppercase;
+  }
+
+  .guilda__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .guilda__help {
+    margin: var(--space-5) 0 0;
+    padding-top: var(--space-3);
+    border-top: var(--border-w-thin) solid var(--border-subtle);
+    color: var(--text-muted);
+    font: var(--type-small);
+  }
+
+  /* Desktop: full-height stage with the panel and the notes floating over the scene. */
+  @media (min-width: 64em) {
+    .guilda {
+      position: relative;
+    }
+
+    .guilda__stage {
+      height: calc(100svh - var(--header-h));
+      min-height: 36rem;
+    }
+
+    .guilda__panel {
+      position: absolute;
+      top: var(--space-4);
+      left: var(--space-4);
+      width: 22rem;
+      max-height: calc(100% - 2 * var(--space-4));
+      overflow-y: auto;
+      padding: var(--space-4) var(--space-5) var(--space-5);
+      background: var(--surface-card);
+      border: var(--border-w) solid var(--border-default);
+      border-top: calc(var(--border-w) * 2) solid var(--brand-accent);
+      border-radius: var(--radius-1);
+      box-shadow: var(--shadow-offset);
+    }
+
+    .guilda__panel.is-collapsed {
+      width: auto;
+      padding: var(--space-1);
+    }
+
+    .guilda__info {
+      left: auto;
+      width: 22rem;
+    }
+  }
+
+  .guilda__help-touch {
+    display: none;
+  }
+  @media (hover: none) {
+    .guilda__help-keys {
+      display: none;
+    }
+    .guilda__help-touch {
+      display: inline;
+    }
+  }
+</style>

@@ -1,0 +1,86 @@
+# Camera stops of the 3D tour at /guilda-dietmar-lilie.
+# kind: "view" (Ir para) or "machine" (Máquinas da UDESC; selecting one shows the "Proposta" scenario).
+# cam = camera position, target = point it looks at, both in Blender coordinates (x, y, z-up, metres)
+# of public/guilda-dietmar-lilie/guilda.glb.
+- id: entrada
+  kind: view
+  label: Entrada
+  cam: [20.9, 21.2, 1.65]
+  target: [19.6, 13, 1.5]
+  order: 1
+- id: visao-geral
+  kind: view
+  label: Visão geral
+  # Hides the ceiling so the whole room is visible from above.
+  overview: true
+  cam: [24, 24, 14]
+  target: [12, 6, 0.5]
+  order: 2
+- id: sala-centro
+  kind: view
+  label: Sala (centro)
+  cam: [3, 12.5, 2.3]
+  target: [15, 4, 1.0]
+  order: 3
+- id: fachada
+  kind: view
+  label: Fachada
+  cam: [19.6, 17.6, 1.6]
+  target: [19.6, 14, 2.1]
+  order: 4
+- id: fresadora
+  kind: machine
+  label: Fresadora
+  cam: [7.6, 6.6, 1.8]
+  target: [7.6, 2.4, 1.2]
+  info: "Fresadora ferramenteira com DRO. Usinagem convencional, formação e manutenção."
+  order: 10
+- id: torno-aw4615
+  kind: machine
+  label: Torno AW4615
+  cam: [11.6, 6.8, 1.9]
+  target: [11.6, 2.2, 1.1]
+  info: "Torno convencional AW4615 (fabricante a confirmar). Pórtico com talha para carga."
+  order: 11
+- id: torno-cnc-nardini
+  kind: machine
+  label: Torno CNC Nardini
+  cam: [16.4, 6.8, 1.9]
+  target: [16.4, 2.3, 1.1]
+  info: "Torno CNC Nardini. Torneamento CNC."
+  order: 12
+- id: gentiger-gt-66v
+  kind: machine
+  label: Gentiger GT-66V
+  cam: [18.2, 4.6, 2.0]
+  target: [22.6, 4.6, 1.3]
+  info: "Centro de usinagem vertical Gentiger GT-66V (Taiwan): 3 eixos, cursos 720 × 500 × 400 mm, CNC Siemens."
+  order: 13
+- id: romi-d-600
+  kind: machine
+  label: ROMI D 600
+  cam: [18.0, 9.4, 2.0]
+  target: [22.5, 9.4, 1.3]
+  info: "Centro de usinagem vertical ROMI D 600: cursos 600 × 530 × 580 mm, ISO 40, CNC Fanuc."
+  order: 14
+- id: robotica
+  kind: machine
+  label: Robótica
+  cam: [13.5, 7.9, 1.75]
+  target: [13.6, 12.4, 1.0]
+  info: "Área de robótica: humanoide Unitree G1, quadrúpede Unitree Go2 e estação com dois braços colaborativos Universal Robots."
+  order: 15
+- id: copa
+  kind: machine
+  label: Copa
+  cam: [5.6, 8.6, 1.65]
+  target: [1.0, 6.6, 1.1]
+  info: "Copa com máquina de café espresso e chopeira, e mesas bistrô para convivência."
+  order: 16
+- id: busto-e-placa
+  kind: machine
+  label: Busto e placa
+  cam: [21.1, 16.9, 1.55]
+  target: [22.3, 14.9, 1.45]
+  info: "Busto de Dietmar Lilie e a placa “Guilda de Engenharia Dietmar Lilie” na entrada."
+  order: 17
